@@ -132,6 +132,18 @@ def vail_file(file=None):
     return True
 
 
+def wav_has_audio(file=None):
+    """A header-only WAV is not usable dubbing. soundfile reports it as 0 frames."""
+    if not vail_file(file):
+        return False
+    try:
+        import soundfile as sf
+        info = sf.info(str(file))
+    except Exception:
+        return False
+    return info.frames > 0 and info.samplerate > 0
+
+
 def hide_show_element(wrap_layout, show_status):
     def hide_recursive(layout, show_status):
         for i in range(layout.count()):
@@ -165,7 +177,7 @@ def shutdown_system():
 
 
 # 获取 prompt提示词
-def get_prompt(ainame, aisendsrt=True):
+def get_prompt(ainame, aisendsrt=True, source_text=None):
     prompt_file = get_prompt_file(ainame=ainame, aisendsrt=aisendsrt)
     content = Path(prompt_file).read_text(encoding='utf-8-sig', errors="ignore")
     glossary = ''
@@ -174,21 +186,33 @@ def get_prompt(ainame, aisendsrt=True):
         if glossary:
             glossary = "\n".join(["|" + it.replace("=", '|') + "|" for it in glossary.split('\n')])
             glossary = f"\n\n# Glossary of terms\nTranslations are made strictly according to the following glossary. If a term appears in a sentence, the corresponding translation must be used, not a free translation:\n| Glossary | Translation |\n| --------- | ----- |\n{glossary}\n\n"
+    # Active project glossary (ranked renderings, shared by every episode)
+    try:
+        from videotrans.util.project_glossary import build_prompt_block
+        glossary += build_prompt_block(source_text=source_text)
+    except Exception as e:
+        logger.exception(f'project glossary skipped: {e}', exc_info=True)
     content = content.replace('{GLOSSARY_DICT}', glossary)
     return content
 
 
 def qwenmt_glossary():
+    term = []
     if Path(ROOT_DIR + '/videotrans/glossary.txt').exists():
         glossary = Path(ROOT_DIR + '/videotrans/glossary.txt').read_text(encoding='utf-8-sig', errors="ignore").strip()
         if glossary:
-            term = []
             for it in glossary.split('\n'):
                 tmp = it.split("=")
                 if len(tmp) == 2:
                     term.append({"source": tmp[0], "target": tmp[1]})
-            return term if len(term) > 0 else None
-    return None
+    # Qwen-MT takes a flat term list: use level 1 (the best rendering) of the active project
+    try:
+        from videotrans.util.project_glossary import level1_pairs
+        known = {t['source'] for t in term}
+        term += [p for p in level1_pairs() if p['source'] not in known]
+    except Exception as e:
+        logger.exception(f'project glossary skipped: {e}', exc_info=True)
+    return term if len(term) > 0 else None
 
 
 # 获取当前需要操作的prompt txt文件

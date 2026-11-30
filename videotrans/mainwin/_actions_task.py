@@ -189,6 +189,7 @@ class WinActionTaskMixin:
             self.disabled_widget(True)
             self.main.startbtn.setText(tr("starting..."))
             self.had_click_btn = False
+            self._editor_status(type)
             return
         self.main.subtitle_area.clear()
         self.main.startbtn.setText(tr(type))
@@ -220,6 +221,27 @@ class WinActionTaskMixin:
         self._reset()
         self.had_click_btn = False
         app_cfg.onlyone_importsrtfile=None
+        self._editor_status(type)
+
+    def _editor_status(self, type):
+        editor = getattr(self.main, 'editor', None)
+        if editor is not None:
+            try:
+                editor.on_status(type)
+            except Exception as e:
+                from videotrans.configure.config import logger
+                logger.exception(f'editor status hook failed: {e}')
+
+    def _editor_gate(self, kind, d) -> bool:
+        editor = getattr(self.main, 'editor', None)
+        if editor is None:
+            return False
+        try:
+            return bool(editor.open_gate(kind, d))
+        except Exception as e:
+            from videotrans.configure.config import logger
+            logger.exception(f'editor gate failed: {e}')
+            return False
 
     def update_data(self, uuid: Union[str, None] = "", d: Union[SignMsg, None] = None):
 
@@ -292,6 +314,8 @@ class WinActionTaskMixin:
             
         if d['type'] == 'edit_subtitle_source':
             if self.edit_action!='edit_subtitle_source':return
+            if self._editor_gate('edit_subtitle_source', d):
+                return
             from videotrans.component.onlyone_set_recogn import EditRecognResultDialog
 
             dialog = EditRecognResultDialog(
@@ -318,6 +342,8 @@ class WinActionTaskMixin:
             return
         if d['type'] == 'edit_subtitle_target':
             self.edit_action='edit_subtitle_target'
+            if self._editor_gate('edit_subtitle_target', d):
+                return
             from videotrans.component.onlyone_set_role import SpeakerAssignmentDialog
             cache_folder, target_language, tts_type = d['text'].split('<|>')
             dialog = SpeakerAssignmentDialog(

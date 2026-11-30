@@ -52,6 +52,33 @@ def test_invalid_batch_preserves_original(monkeypatch, bad):
     assert len(calls) == 1
 
 
+def test_timeout_splits_srt_batch_instead_of_stopping():
+    import httpx
+    from openai import APITimeoutError
+    calls = []
+
+    def completion(kwargs):
+        content = kwargs['messages'][1]['content']
+        calls.append(content)
+        if content.count('-->') > 1:
+            raise APITimeoutError(httpx.Request('POST', 'https://openrouter.ai/api/v1/chat/completions'))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            content='1\n00:00:00,000 --> 00:00:01,000\nxin chao'))])
+
+    model = SimpleNamespace(
+        _exit=lambda: False, api_url='https://openrouter.ai/api/v1', prompt='{batch_input}',
+        ainame='openrouter', model_name='test', temperature=0.0, max_tokens=100,
+        reasoning_effort=None, extra_body=None, _create_completion=completion)
+    model._item_task = lambda piece: module.OpenAICampat._item_task(model, piece)
+    data = ("1\n00:00:00,000 --> 00:00:01,000\n你好\n\n"
+            "2\n00:00:01,000 --> 00:00:02,000\n再见")
+    result = module.OpenAICampat._item_task(model, data)
+    assert calls[0] == data
+    assert len(calls) == 3
+    assert result.count('xin chao') == 2
+    assert module._split_batch("1\n00:00:00,000 --> 00:00:01,000\n你好") == (None, None)
+
+
 def test_valid_correction_only_changes_text(monkeypatch):
     rows = get_subtitle_from_srt(srt(0, 2), is_file=False)
     rows[0]['spk'] = 'speaker1'

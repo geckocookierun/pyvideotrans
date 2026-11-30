@@ -207,7 +207,8 @@ class BaseTrans(BaseCon):
         lang_prompt_file=f'{ROOT_DIR}/videotrans/prompts/language_prompts/{self.common_target_code}.txt'
         if Path(lang_prompt_file).exists():
             lang_prompt=Path(lang_prompt_file).read_text(encoding='utf-8')
-        prompt = get_prompt(ainame=self.ainame,aisendsrt=self.aisendsrt).replace('{lang}',target_code or self.target_code).replace('{lang_prompt}',lang_prompt)
+        _source_blob = "\n".join(str(t.get('text', '')) for t in self.text_list)
+        prompt = get_prompt(ainame=self.ainame,aisendsrt=self.aisendsrt,source_text=_source_blob).replace('{lang}',target_code or self.target_code).replace('{lang_prompt}',lang_prompt)
         if self.aisendsrt:
             prompt += (
                 '\nRead adjacent cues as continuous dialogue. Translate short fragments and '

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from videotrans.configure._i18n import tr
 from videotrans.configure.config import logger,ROOT_DIR,app_cfg,TEMP_DIR
-from videotrans.util.help_misc import vail_file, is_connect_hf
+from videotrans.util.help_misc import vail_file, wav_has_audio, is_connect_hf
 from videotrans.tts._base import BaseTTS
 from pathlib import Path
 import json,time,os
@@ -47,9 +47,9 @@ class OmniVoice(BaseTTS):
 
         with ThreadPoolExecutor(max_workers=min(4,len(self.queue_tts),os.cpu_count())) as pool:
             for item in self.queue_tts:
-                if vail_file(item['filename']):continue
+                if wav_has_audio(item['filename']):continue
                 filename=item.get('filename','')+"-24k.wav"
-                if vail_file(filename):
+                if wav_has_audio(filename):
                     all_task.append(pool.submit(self.convert_to_wav, filename,item['filename']))
             if len(all_task) > 0:
                 _ = [i.result() for i in all_task]

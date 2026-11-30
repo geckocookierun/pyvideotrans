@@ -57,6 +57,11 @@ class LifecycleMixin:
             logger.exception(f"Error using pkill: {e}", exc_info=True)
 
     def closeEvent(self, event):
+        editor = getattr(self, 'editor', None)
+        if editor is not None:
+            if not editor.confirm_close():
+                event.ignore()
+                return
         self.hide()
         from videotrans.configure.config import app_cfg, ROOT_DIR, TEMP_DIR, TEMP_ROOT, REDUBB_STATUS_FILE, logger
         # Persist Advanced/main options even if Start was never clicked

@@ -107,6 +107,7 @@ MENU_CFG_TOOLS = [
     ("fn_formatcover", tr("Batch Audio/Video conver"), None),
     ("fn_subtitlescover", tr("Conversion Subtitle Format"), None),
     ("fn_watermark", tr("Add watermark to video"), None),
+    ("fn_quicktext", tr("Quick add text to video"), None),
 ]
 # 菜单--帮助，每个  tuple 是一个菜单，
 MENU_CFG_HELP = [

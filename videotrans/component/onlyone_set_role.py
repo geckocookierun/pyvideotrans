@@ -480,6 +480,23 @@ class SpeakerAssignmentDialog(QDialog,DanspMixin):
         self.bottom_button_container_layout.addWidget(labe_tips)
         self.bottom_button_container_layout.addStretch()
 
+        # External AI review round trip (Gemini, ChatGPT...)
+        self._ai_previous = {}
+        self.copy_ai_button = QPushButton(tr('Copy for AI review'))
+        self.copy_ai_button.setToolTip(tr('Copy a ready-made prompt with the cues and the glossary, then paste it into Gemini'))
+        self.copy_ai_button.setCursor(Qt.PointingHandCursor)
+        self.copy_ai_button.clicked.connect(self.copy_for_ai)
+        self.paste_ai_button = QPushButton(tr('Paste AI result'))
+        self.paste_ai_button.setToolTip(tr('Paste the AI answer here: only the text of each cue is replaced, timestamps never change'))
+        self.paste_ai_button.setCursor(Qt.PointingHandCursor)
+        self.paste_ai_button.clicked.connect(self.paste_from_ai)
+        self.revert_ai_button = QPushButton(tr('Undo AI changes'))
+        self.revert_ai_button.setCursor(Qt.PointingHandCursor)
+        self.revert_ai_button.setEnabled(False)
+        self.revert_ai_button.clicked.connect(self.revert_ai)
+        for b in (self.copy_ai_button, self.paste_ai_button, self.revert_ai_button):
+            self.bottom_button_container_layout.addWidget(b)
+
     def _create_speaker_assignment_area(self):
         """创建说话人分配区域"""
         group = QGroupBox("")
@@ -596,6 +613,129 @@ class SpeakerAssignmentDialog(QDialog,DanspMixin):
                     item.setText(new_text)
         
         self.table.setUpdatesEnabled(True)  # 恢复更新
+
+    # ---------------- external AI review ----------------
+    def _review_rows(self):
+        """Cues that currently have text, with the table's latest edits."""
+        from videotrans.util.ai_review import ReviewRow
+        rows = []
+        for row, data in enumerate(self.display_data):
+            cell = self.table.item(row, 8)
+            text = ' '.join((cell.text() if cell is not None else data['text']).split())
+            if not text:
+                continue  # an emptied cue is a deleted cue: never send it back to life
+            try:
+                start = round(float(self.table.item(row, 5).text()) * 1000) if self.table.item(row, 5) else round(data['start_time'])
+                end = round(float(self.table.item(row, 6).text()) * 1000) if self.table.item(row, 6) else round(data['end_time'])
+            except ValueError:
+                start, end = round(data['start_time']), round(data['end_time'])
+            rows.append(ReviewRow(line=int(data['line']), text=text, source=' '.join((data.get('origin_text') or '').split()),
+                                  start_ms=start, end_ms=end))
+        return rows
+
+    @staticmethod
+    def _language_name(code):
+        from videotrans.configure.constants import LANG_CODE
+        try:
+            return LANG_CODE[code][7]
+        except (KeyError, IndexError, TypeError):
+            return code or ''
+
+    def copy_for_ai(self):
+        from PySide6.QtWidgets import QApplication
+        from videotrans.util.ai_review import build_review_prompt, glossary_text
+        # Going to an external AI takes a while: never auto-save and move on to dubbing meanwhile.
+        self.stop_countdown()
+        rows = self._review_rows()
+        if not rows:
+            return
+        source_code = Path(app_cfg.onlyone_source_sub).stem if app_cfg.onlyone_source_sub else ''
+        prompt = build_review_prompt(
+            rows,
+            target_language=self._language_name(self.target_language),
+            source_language=self._language_name(source_code),
+            glossary=glossary_text("\n".join(r.source for r in rows)),
+        )
+        QApplication.clipboard().setText(prompt)
+        slow = sum(1 for r in rows if r.cps > 18)
+        QMessageBox.information(
+            self, tr('Copy for AI review'),
+            tr('Copied {} cues ({} are too fast to dub). Paste it into Gemini, copy its answer, then click "Paste AI result".',
+               len(rows), slow))
+
+    def paste_from_ai(self):
+        from PySide6.QtWidgets import QApplication
+        from videotrans.util.ai_review import parse_reply, changed_lines
+        self.stop_countdown()
+        rows = self._review_rows()
+        if not rows:
+            return
+        expected = [r.line for r in rows]
+        reply = QApplication.clipboard().text()
+        parsed = parse_reply(reply, expected)
+        if not parsed.texts:
+            QMessageBox.warning(self, tr('Paste AI result'),
+                                tr('No "NUMBER|text" lines found in the clipboard. Copy the full AI answer first.'))
+            return
+        changed = changed_lines(rows, parsed)
+        problems = []
+        if parsed.missing:
+            problems.append(tr('Missing cues kept as they are: {}', len(parsed.missing)))
+        if parsed.unknown:
+            problems.append(tr('Ignored unknown numbers: {}', len(set(parsed.unknown))))
+        if parsed.empty:
+            problems.append(tr('Ignored empty answers: {}', len(parsed.empty)))
+        if parsed.duplicate:
+            problems.append(tr('Ignored duplicate lines: {}', len(parsed.duplicate)))
+        question = tr('{} of {} cues will change. Timestamps and cue count stay untouched.', len(changed), len(rows))
+        if problems:
+            question += "\n\n" + "\n".join(problems)
+        if QMessageBox.question(self, tr('Paste AI result'), question + "\n\n" + tr('Apply?')) != QMessageBox.Yes:
+            return
+
+        by_line = {int(d['line']): (row, d) for row, d in enumerate(self.display_data)}
+        self.table.setUpdatesEnabled(False)
+        for n in changed:
+            row, data = by_line[n]
+            cell = self.table.item(row, 8)
+            old = cell.text() if cell is not None else data['text']
+            self._ai_previous.setdefault(row, old)
+            data['text'] = parsed.texts[n]
+            if cell is not None:
+                cell.setText(parsed.texts[n])
+                cell.setBackground(QColor('#1f4d2b'))
+                cell.setToolTip(tr('Before AI review') + ': ' + self._ai_previous[row])
+        self.table.setUpdatesEnabled(True)
+        self.revert_ai_button.setEnabled(bool(self._ai_previous))
+        self._add_ai_glossary(parsed.glossary)
+
+    def _add_ai_glossary(self, terms):
+        if not terms:
+            return
+        from videotrans.util import project_glossary as pg
+        name = pg.get_active()
+        if not name:
+            return
+        if QMessageBox.question(
+                self, tr('Project glossary'),
+                tr('The AI suggested {} glossary terms. Add the new ones to project "{}"?', len(terms), name)) != QMessageBox.Yes:
+            return
+        added = pg.merge_terms(name, terms, '')
+        QMessageBox.information(self, tr('Project glossary'), tr('{} new terms added to "{}"', added, name))
+
+    def revert_ai(self):
+        by_row = {row: d for row, d in enumerate(self.display_data)}
+        self.table.setUpdatesEnabled(False)
+        for row, old in self._ai_previous.items():
+            by_row[row]['text'] = old
+            cell = self.table.item(row, 8)
+            if cell is not None:
+                cell.setText(old)
+                cell.setData(Qt.BackgroundRole, None)
+                cell.setToolTip('')
+        self.table.setUpdatesEnabled(True)
+        self._ai_previous = {}
+        self.revert_ai_button.setEnabled(False)
 
     def listen_dubbing(self):
         """试听配音"""

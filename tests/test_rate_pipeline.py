@@ -136,6 +136,14 @@ def test_missing_audio_is_an_error(tmp_path):
         run(tmp_path,[queue(tmp_path/'missing.wav')])
 
 
+def test_waveform_samples_rejects_silence_trimmed_output():
+    from videotrans.process.omnivoice_tts import waveform_samples
+    assert waveform_samples([np.zeros(0)]) is None
+    assert waveform_samples([np.zeros((1, 0))]) is None
+    kept = waveform_samples([np.ones(8)])
+    assert kept is not None and kept.shape[-1] == 8
+
+
 def test_legacy_50x_default_migrates(monkeypatch):
     monkeypatch.setattr(settings,'max_audio_speed_rate',50)
     assert speed_limit()==1.25

@@ -14,22 +14,25 @@ config.init_run()
 from videotrans.configure.config import tr, params, settings, app_cfg, logger, ROOT_DIR
 from videotrans import VERSION
 from videotrans.util.checkgpu import AiLoaderThread
-from videotrans.ui.en import Ui_MainWindow
+from videotrans.editor.ui import Ui_EditorWindow
+from videotrans.editor.controller import EditorWindowMixin
 from videotrans.task.simple_runnable_qt import run_in_threadpool
 
 from videotrans.mainwin._bind_signals import BindSignalsMixin
 from videotrans.mainwin._lifecycle import LifecycleMixin
 from videotrans.task.job import start_thread
 
-class MainWindow(BindSignalsMixin, LifecycleMixin, QMainWindow, Ui_MainWindow):
+class MainWindow(EditorWindowMixin, BindSignalsMixin, LifecycleMixin, QMainWindow, Ui_EditorWindow):
 
 
     def __init__(self, parent=None, width=1400, height=700,callback=None,screen_size=None):
         super().__init__(parent)
         self.callback=callback
-        self.resize(width, height)
+        self.setMinimumSize(1100, 680)
+        self.resize(max(width, 1280), max(height, 800))
         self.screen_size=screen_size
         self.setupUi(self)
+        self._init_editor_window()
         self.callback("SetupUI end...")
 
         self.worker_threads = []

@@ -104,6 +104,91 @@ class WinActionCheckMixin:
                 return True
         return True
 
+    def collect_cfg(self) -> dict:
+        """Every processing setting of the window as a task config, without validating or touching the UI.
+
+        The editor runs single steps (recognise, translate, voice-over, export) with this; ``check_start``
+        keeps its own copy because it validates while it reads.
+        """
+        m = self.main
+        cfg = {}
+        cfg['translate_type'] = m.translate_type.currentIndex()
+        cfg['source_language'] = m.source_language.currentText()
+        cfg['target_language'] = m.target_language.currentText()
+        cfg['source_language_code'] = translator.get_code(show_text=cfg['source_language'])
+        cfg['target_language_code'] = translator.get_code(show_text=cfg['target_language'])
+        cfg['clear_cache'] = False
+        cfg['only_out_mp4'] = False
+        cfg['fix_punc'] = m.fix_punc.currentIndex()
+        cfg['tts_type'] = m.tts_type.currentIndex()
+        cfg['voice_role'] = m.voice_role.currentText()
+
+        def signed(value, unit):
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                value = 0
+            return f'+{value}{unit}' if value >= 0 else f'{value}{unit}'
+
+        cfg['volume'] = signed(m.volume_rate.value(), '%')
+        cfg['pitch'] = signed(m.pitch_rate.value(), 'Hz')
+        cfg['voice_rate'] = signed(m.voice_rate.value(), '%')
+        cfg['recogn_type'] = m.recogn_type.currentIndex()
+        cfg['model_name'] = m.model_name.currentText()
+        cfg['remove_noise'] = m.remove_noise.isChecked()
+        cfg['subtitle_type'] = m.subtitle_type.currentIndex()
+        cfg['voice_autorate'] = m.voice_autorate.isChecked()
+        cfg['video_autorate'] = m.video_autorate.isChecked()
+        cfg['keep_original_audio'] = bool(m.keep_original_audio.isChecked())
+        try:
+            cfg['original_audio_volume'] = float(m.original_volume.text())
+        except (TypeError, ValueError):
+            cfg['original_audio_volume'] = 0.3
+        cfg['cover_source_hardsub'] = bool(m.cover_source_hardsub.isChecked())
+        try:
+            from videotrans.component.cover_hardsub_pos import cover_box_from_window
+            cfg.update(cover_box_from_window(m))
+        except (TypeError, ValueError):
+            cfg.update({'cover_source_hardsub_pct': 0.14, 'cover_hardsub_x': 0.0, 'cover_hardsub_y': -1.0,
+                        'cover_hardsub_w': 1.0})
+        cfg['embed_logo'] = bool(m.embed_logo.isChecked())
+        cfg['logo_path'] = m.logo_path.text().strip()
+        cfg['logo_pos'] = m.logo_pos.currentIndex()
+        cfg['logo_size'] = m.logo_size.text().strip() or '80x80'
+        try:
+            cfg['logo_margin'] = int(m.logo_margin.text().strip())
+        except (TypeError, ValueError):
+            cfg['logo_margin'] = 10
+        cfg['floating_channel'] = bool(m.floating_channel.isChecked())
+        cfg['channel_name'] = m.channel_name.currentText().strip() or 'Gamma Arabicsub'
+        cfg['is_separate'] = m.is_separate.isChecked()
+        cfg['embed_bgm'] = m.embed_bgm.isChecked()
+        cfg['background_music'] = m.back_audio.text().strip()
+        cfg['enable_diariz'] = m.enable_diariz.isChecked()
+        cfg['recogn2pass'] = False
+        cfg['nums_diariz'] = m.nums_diariz.currentIndex()
+        cfg['rephrase'] = m.rephrase.isChecked()
+        narration_mode = (m.narration_mode.currentData() if hasattr(m, 'narration_mode') else 'none') or 'none'
+        if narration_mode not in ('none', 'third'):
+            narration_mode = 'none'
+        cfg['narration_mode'] = narration_mode
+        cfg['third_person_narration'] = narration_mode != 'none'
+        cfg['narration_style'] = 'third'
+        cfg['is_cuda'] = m.enable_cuda.isChecked()
+        cfg['remove_silent_mid'] = False
+        cfg['align_sub_audio'] = True
+        if not cfg['voice_autorate'] and not cfg['video_autorate']:
+            cfg['remove_silent_mid'] = m.remove_silent_mid.isChecked()
+            cfg['align_sub_audio'] = m.align_sub_audio.isChecked()
+        cfg['app_mode'] = m.app_mode
+        cfg['output_srt'] = m.output_srt.currentIndex()
+        cfg['loop_backaudio'] = m.is_loop_bgm.currentIndex()
+        try:
+            cfg['backaudio_volume'] = float(m.bgmvolume.text())
+        except (TypeError, ValueError):
+            cfg['backaudio_volume'] = 0.8
+        return cfg
+
     def check_start(self):
         from videotrans import recognition, translator
         if app_cfg.current_status == 'ing':

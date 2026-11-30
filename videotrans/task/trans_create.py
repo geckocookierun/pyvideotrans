@@ -13,6 +13,7 @@ from videotrans.configure import constants
 
 from videotrans.task._stage_prepare import PrepareMixin
 from videotrans.task._stage_recogn import RecognMixin
+from videotrans.task._stage_hardsub import HardsubMixin
 from videotrans.task._stage_diariz import DiarizMixin
 from videotrans.task._stage_translate import TranslateMixin
 from videotrans.task._stage_dubbing import DubbingMixin
@@ -31,6 +32,7 @@ class TransCreate(
     DubbingMixin,
     TranslateMixin,
     DiarizMixin,
+    HardsubMixin,
     RecognMixin,
     PrepareMixin,
     BaseTask,
@@ -50,6 +52,9 @@ class TransCreate(
     # 批量时不进行说话人分离，仅在单个视频翻译时，根据选项进入说话人
     # 只要 do_diarize 是 Flase，无论是否选中分离说话人，都不分离，是 True时，若选中则分离
     do_diarize:bool=False
+    # separate editor steps: leave the silent video alone / run the on-screen caption check only on request
+    skip_novoice: bool = False
+    inline_hardsub: bool = True
 
     def __post_init__(self):
         super().__post_init__()

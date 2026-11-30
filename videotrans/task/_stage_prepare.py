@@ -44,7 +44,10 @@ class PrepareMixin:
         if vail_file(raw_instrument):
             shutil.copy2(raw_instrument, self.cfg.instrument)
 
-        if not self.is_audio_trans and self.cfg.app_mode != 'tiqu':
+        if getattr(self, 'skip_novoice', False):
+            # a step that never touches the picture (recognition, translation...) leaves the silent video alone
+            app_cfg.queue_novice[self.uuid] = 'end'
+        elif not self.is_audio_trans and self.cfg.app_mode != 'tiqu':
             app_cfg.queue_novice[self.uuid] = 'ing'
             if not self.is_copy_video:
                 self.signal(text=tr("Video needs transcoded and take a long time.."))

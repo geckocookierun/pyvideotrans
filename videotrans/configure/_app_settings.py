@@ -148,7 +148,7 @@ class AppSettings:
             "aitrans_temperature": 0.1,
             "aitrans_context": False,
             "batch_nums": 0,
-            "uvr_models": "spleeter",
+            "uvr_models": "UVR-MDX-NET-Inst_HQ_4",
 
             "max_audio_speed_rate": 1.25,
 

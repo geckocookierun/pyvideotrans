@@ -11,6 +11,31 @@ from videotrans.util.help_srt import get_subtitle_from_srt, delete_punc
 
 class TranslateMixin:
 
+    def _update_project_glossary(self, rawsrt) -> None:
+        """Learn this episode's names/terms into the active project before translating.
+
+        Failure here must never block the translation itself.
+        """
+        try:
+            from videotrans.util import project_glossary as pg
+            name = pg.get_active()
+            if not name:
+                return
+            self.signal(text=tr('Project glossary: collecting terms from this episode...'))
+            added = pg.extract_for_episode(
+                name=name,
+                episode=self.cfg.noextname,
+                text_list=rawsrt,
+                translate_type=self.cfg.translate_type,
+                target_language=self.cfg.target_language or self.cfg.target_language_code,
+                uuid=self.uuid,
+            )
+            if added:
+                self.signal(text=tr('Project glossary: {} new terms added to "{}"', added, name))
+        except Exception as e:
+            logger.exception(f'project glossary extraction failed: {e}', exc_info=True)
+            self.signal(text=f'{tr("Project glossary extraction failed, translating without new terms")}: {e}')
+
     def trans(self) -> None:
         _st=time.time()
         if self._exit() or not self.should_trans: return
@@ -39,6 +64,7 @@ class TranslateMixin:
             return
 
         rawsrt = get_subtitle_from_srt(self.cfg.source_sub, is_file=True)
+        self._update_project_glossary(rawsrt)
         self.signal(text=tr('kaishitiquhefanyi'))
 
         use_scene_narration = requested_mode == 'third'

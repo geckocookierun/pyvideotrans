@@ -7,7 +7,7 @@ from videotrans.configure._paths import DUBBING_CACHE
 from videotrans.configure.config import tr, app_cfg, settings, logger
 from videotrans.configure.excepts import DubbingSrtError
 from videotrans.tts import run as run_tts, SUPPORT_CLONE
-from videotrans.util.help_misc import get_md5, vail_file
+from videotrans.util.help_misc import get_md5, vail_file, wav_has_audio
 from videotrans.util.help_srt import get_subtitle_from_srt, delete_punc
 
 
@@ -124,9 +124,11 @@ class DubbingMixin:
                 "filename": f"{self.cfg.cache_folder}/{i}-{_key}.wav"
             }
             _dubbing_cache=f'{DUBBING_CACHE}/{_key}.wav'
-            if vail_file(_dubbing_cache):
-                # 直接使用缓存
+            if wav_has_audio(_dubbing_cache):
+                # 直接使用缓存。只含 WAV 头的文件是失败的配音，不能复用。
                 shutil.copy2(_dubbing_cache,tmp_dict['filename'])
+            elif vail_file(_dubbing_cache):
+                logger.warning('Ignoring empty dubbing cache %s', _dubbing_cache)
             if str(voice).strip().lower() == 'clone' and self.cfg.tts_type in SUPPORT_CLONE:
                 tmp_dict['ref_wav'] = f"{self.cfg.cache_folder}/clone-{i}.wav"
                 tmp_dict['ref_language'] = _lang
@@ -144,7 +146,7 @@ class DubbingMixin:
             it['text']=it['text'].strip('...').strip('…').strip()
             if self.cfg.fix_punc==2:
                 it['text']=delete_punc(it['text'])
-            if Path(it['filename']).exists():
+            if wav_has_audio(it['filename']):
                 # 保存缓存
                 shutil.copy2(it['filename'],f'{DUBBING_CACHE}/'+Path(it['filename']).name.split('-')[-1])
                 if outname:

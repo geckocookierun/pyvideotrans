@@ -6,8 +6,21 @@ import time
 from pathlib import Path
 import traceback, json, os
 from typing import Tuple, Union
+import numpy as np
+
 from videotrans.configure.config import logger, ROOT_DIR, REDUBB_QUEUE_FILE, REDUBB_STATUS_FILE
+from videotrans.util.help_misc import wav_has_audio
 from ._utils import _write_log, convert_to_wav
+
+
+def waveform_samples(wav):
+    """OmniVoice returns a list of waveforms. Silence trimming can leave none."""
+    if not wav:
+        return None
+    samples = np.asarray(wav[0])
+    if samples.size == 0 or samples.shape[-1] == 0:
+        return None
+    return samples
 
 
 def _resolve_device(name):
@@ -79,7 +92,7 @@ def omnivoice_fun(
                 if is_redubb and Path(REDUBB_STATUS_FILE).exists():
                     return True, None
                 output_filename = it.get('filename', '') + "-24k.wav"
-                if vail_file(it.get('filename', '')):
+                if wav_has_audio(it.get('filename', '')):
                     ok += 1
                     continue
                 text = it.get('text')
@@ -108,14 +121,22 @@ def omnivoice_fun(
                 if not wavfile:
                     ref_text=None
                 prompt = _voice_prompt(model, voice_cache, wavfile, ref_text)
-                wav = model.generate(
-                    text=it['text'],
-                    voice_clone_prompt=prompt,
-                    speed=speed,
-                    language=language
-                )
-                sf.write(output_filename, wav[0], 24000)
-                if not vail_file(output_filename):
+                generate_args = dict(text=it['text'], voice_clone_prompt=prompt, speed=speed, language=language)
+                samples = waveform_samples(model.generate(**generate_args))
+                if samples is None:
+                    # The default post-process drops a clip it decides is all silence.
+                    msg = f'OmniVoice empty audio {i + 1}/{_len}, retry without silence trim: {text}'
+                    logger.warning(msg)
+                    _write_log(logs_file, json.dumps({"type": "logs", "text": msg}))
+                    samples = waveform_samples(model.generate(**generate_args, postprocess_output=False))
+                if samples is None:
+                    msg = f'OmniVoice empty audio at {i + 1}/{_len}: {text}'
+                    logger.error(msg)
+                    _write_log(logs_file, json.dumps({"type": "logs", "text": msg}))
+                    Path(output_filename).unlink(missing_ok=True)
+                    return False, msg
+                sf.write(output_filename, samples, 24000)
+                if not wav_has_audio(output_filename):
                     err += 1
                     continue
 

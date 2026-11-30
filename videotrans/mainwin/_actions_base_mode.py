@@ -7,7 +7,8 @@ class WinActionBaseModeMixin:
 
     def set_biaozhun(self):
         self.main.action_biaozhun.setChecked(True)
-        self.main.splitter.setSizes([self.main.width - 300, 300])
+        if getattr(self.main, 'editor', None) is None:
+            self.main.splitter.setSizes([self.main.width - 300, 300])
         self.main.app_mode = 'biaozhun'
         self.main.show_tips.setText(
             tr("Customize each configuration to batch video translation. When selecting a single video, you can pause to edit subtitles during processing."))
@@ -71,7 +72,8 @@ class WinActionBaseModeMixin:
 
     def set_tiquzimu(self):
         self.main.action_tiquzimu.setChecked(True)
-        self.main.splitter.setSizes([self.main.width - 300, 300])
+        if getattr(self.main, 'editor', None) is None:
+            self.main.splitter.setSizes([self.main.width - 300, 300])
         self.main.app_mode = 'tiqu'
         self.main.show_tips.setText(tr('tiquzimu'))
         self.main.startbtn.setText(tr('kaishitiquhefanyi'))
@@ -127,6 +129,12 @@ class WinActionBaseModeMixin:
     def set_adv_visible(self, visible: bool):
         """Show or hide the Advanced block without flipping state."""
         self.show_adv_status = bool(visible)
+        if getattr(self.main, 'editor', None) is not None:
+            # the CapCut-style layout has no "More settings" fold: its controls are always shown
+            for w in getattr(self.main, '_adv_widgets', []):
+                w.setVisible(True)
+            self.show_adv_status = True
+            return
         self.hide_show_element(self.main.dubb_thread_layout, self.show_adv_status)
         self.hide_show_element(self.main.bgm_layout, self.show_adv_status)
         if hasattr(self.main, 'cover_layout'):

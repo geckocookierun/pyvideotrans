@@ -17,6 +17,9 @@ from videotrans.util.help_srt import get_subtitle_from_srt, delete_punc
 
 class RecognMixin:
 
+    def hardsub_check(self) -> None:
+        """Hook for the on-screen caption cross-check; HardsubMixin (earlier in the MRO) implements it."""
+
     def recogn(self) -> None:
         _st=time.time()
         if self._exit(): return
@@ -116,6 +119,7 @@ class RecognMixin:
             self._save_srt_target(self.source_srt_list, self.cfg.source_sub)
         
         self._repair_source_cues()
+        self.hardsub_check()
         self._recogn_succeed()
         self.signal(text=tr('endtiquzimu'))
         logger.debug(f'[语音识别阶段结束耗时]:{time.time()-_st}s')

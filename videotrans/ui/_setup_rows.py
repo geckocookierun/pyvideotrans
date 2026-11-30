@@ -204,8 +204,20 @@ def _create_tts_row(ui, parent):
     layout.addWidget(ui.tts_type)
     layout.addWidget(ui.label_4)
     layout.addWidget(ui.voice_role)
+
+    # Project: one glossary shared by all episodes of a series (AI channels only)
+    ui.project_btn = QtWidgets.QPushButton(parent)
+    ui.project_btn.setObjectName("project_btn")
+    ui.project_btn.setText(tr("Project"))
+    ui.project_btn.setMinimumWidth(150)
+    ui.project_btn.setMaximumWidth(260)
+    ui.project_btn.setStyleSheet("""background-color:transparent;border:1px solid #455364""")
+    ui.project_btn.setCursor(Qt.PointingHandCursor)
+    ui.project_btn.setToolTip(tr("Create a project to keep one glossary across all episodes"))
+
     layout.addWidget(ui.listen_btn)
     layout.addStretch()
+    layout.addWidget(ui.project_btn)
     return layout
 
 

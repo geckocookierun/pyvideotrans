@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Union
-from openai import OpenAI, LengthFinishReasonError,NotFoundError, AuthenticationError, PermissionDeniedError,BadRequestError,APIConnectionError,APIError
+from openai import OpenAI, LengthFinishReasonError,NotFoundError, AuthenticationError, PermissionDeniedError,BadRequestError,APIConnectionError,APIError,APITimeoutError
 from tenacity import before_log, retry_if_not_exception_type, wait_fixed, stop_after_attempt, after_log, retry
 
 from videotrans.configure.excepts import NO_RETRY_EXCEPT, TranslateSrtError, LLMSegmentError, StopTask
@@ -16,6 +16,26 @@ from videotrans.task.taskcfg import SrtItem
 from videotrans.translator._base import BaseTrans
 from videotrans.util._srt_parse import get_subtitle_from_srt, ms_to_time_string, srt_str_to_listdict
 from videotrans.util.help_misc import  get_tanslate_type
+
+
+def _split_batch(data):
+    """Halve a timed-out translation so one slow request does not stop the task.
+
+    A single SRT cue is left intact: splitting its index, timestamp, and text
+    would send an invalid subtitle.
+    """
+    text = (data or '').strip()
+    blocks = [block for block in re.split(r'\n\s*\n', text) if block.strip()]
+    if len(blocks) >= 2:
+        middle = len(blocks) // 2
+        return ['\n\n'.join(blocks[:middle]), '\n\n'.join(blocks[middle:])], '\n\n'
+    if '-->' in text:
+        return None, None
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) >= 2:
+        middle = len(lines) // 2
+        return ['\n'.join(lines[:middle]), '\n'.join(lines[middle:])], '\n'
+    return None, None
 
 
 @dataclass(repr=False)
@@ -95,6 +115,18 @@ class OpenAICampat(BaseTrans):
             if match:
                 return match.group(1)
             return result.strip()
+        except APITimeoutError:
+            pieces, joiner = _split_batch(data)
+            if not pieces:
+                raise
+            logger.warning(f'{self.ainame} timed out; splitting this translation batch in half')
+            translated = []
+            for piece in pieces:
+                part = self._item_task(piece)
+                if not part:
+                    return part
+                translated.append(part.strip())
+            return joiner.join(translated)
         except APIConnectionError as e:
             raise StopTask(f'[{self.ainame}] {tr("Unable to connect to API",self.api_url)}\n{e.message}') from e
         except (NotFoundError,AuthenticationError,PermissionDeniedError,BadRequestError) as e:

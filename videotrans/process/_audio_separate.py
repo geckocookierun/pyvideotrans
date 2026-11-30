@@ -17,7 +17,7 @@ def _separate_chunks(input_file, vocal_file, instr_file, factory, model_id,
     import soundfile as sf
 
     source = Path(input_file)
-    info = sf.info(source)
+    info = sf.info(str(source))
     if not info.frames or info.channels != 2:
         raise ValueError('Separation requires non-empty stereo audio')
     # Content identity survives recreation of task directories on restart.
@@ -37,15 +37,15 @@ def _separate_chunks(input_file, vocal_file, instr_file, factory, model_id,
     for path in output_paths:
         path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with sf.SoundFile(source) as audio, sf.SoundFile(
-                partials[0], 'w', samplerate=info.samplerate, channels=2, subtype='PCM_16') as vocal, sf.SoundFile(
-                partials[1], 'w', samplerate=info.samplerate, channels=2, subtype='PCM_16') as music:
+        with sf.SoundFile(str(source)) as audio, sf.SoundFile(
+                str(partials[0]), 'w', samplerate=info.samplerate, channels=2, subtype='PCM_16') as vocal, sf.SoundFile(
+                str(partials[1]), 'w', samplerate=info.samplerate, channels=2, subtype='PCM_16') as music:
             for index, start in enumerate(range(0, info.frames, chunk)):
                 end = min(start + chunk, info.frames)
                 files = [cache / f'{index:06d}-{kind}.wav' for kind in ('vocal', 'music')]
                 def valid(path):
                     try:
-                        meta = sf.info(path)
+                        meta = sf.info(str(path))
                         return (meta.frames, meta.samplerate, meta.channels) == (end-start, info.samplerate, 2)
                     except (RuntimeError, OSError):
                         return False
@@ -73,17 +73,17 @@ def _separate_chunks(input_file, vocal_file, instr_file, factory, model_id,
                         with tempfile.NamedTemporaryFile(dir=cache, suffix='.wav', delete=False) as handle:
                             temporary = Path(handle.name)
                         try:
-                            sf.write(temporary, data, info.samplerate, subtype='FLOAT')
+                            sf.write(str(temporary), data, info.samplerate, subtype='FLOAT')
                             temporary.replace(path)
                         finally:
                             temporary.unlink(missing_ok=True)
                     del output, samples, data
                 for path, destination in zip(files, (vocal, music)):
-                    data, _ = sf.read(path, dtype='float32', always_2d=True)
+                    data, _ = sf.read(str(path), dtype='float32', always_2d=True)
                     destination.write(data)
                 _write_log(logs_file, f'Separated audio: {index + 1}/{total}')
         for partial, destination in zip(partials, output_paths):
-            if sf.info(partial).frames != info.frames:
+            if sf.info(str(partial)).frames != info.frames:
                 raise RuntimeError('Separated audio length mismatch')
         for partial, destination in zip(partials, output_paths):
             partial.replace(destination)

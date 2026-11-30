@@ -29,17 +29,28 @@ class BindSignalsMixin:
 
         self.proxy.textChanged.connect(self.win_action.change_proxy)
 
-        self.startbtn.clicked.connect(self.win_action.check_start)
+        # the editor controller wraps check_start (save captions, queue the open video) when present
+        if getattr(self, 'editor', None) is None:
+            self.startbtn.clicked.connect(self.win_action.check_start)
         self.retrybtn.clicked.connect(self.win_action.retry)
         self.btn_save_dir.clicked.connect(self.win_action.get_save_dir)
         self.set_adv_status.clicked.connect(self.win_action.toggle_adv)
-        self.btn_get_video.clicked.connect(self.win_action.get_mp4)
+        if getattr(self, 'editor', None) is None:
+            self.btn_get_video.clicked.connect(self.win_action.get_mp4)
+        else:
+            # the editor runs the same picker and then mirrors the result into its media pool
+            self.btn_get_video.clicked.connect(self.editor.import_clicked)
         self.listen_btn.clicked.connect(self.win_action.listen_voice_fun)
         self.recogn_type.currentIndexChanged.connect(self.win_action.recogn_type_change)
         self.model_name.currentIndexChanged.connect(self.win_action.model_type_change)
 
         self.label.clicked.connect(lambda: open_url(url='https://pyvideotrans.com/proxy'))
         self.glossary.clicked.connect(lambda: show_glossary_editor(self))
+        from videotrans.component.project_dialog import open_project_dialog, refresh_project_button
+        self.project_btn.clicked.connect(lambda: open_project_dialog(self))
+        refresh_project_button(self)
+        if getattr(self, 'editor', None) is not None:
+            self.editor.bind()
         self.action_biaozhun.triggered.connect(self.win_action.set_biaozhun)
         self.action_tiquzimu.triggered.connect(self.win_action.set_tiquzimu)
         self.set_ass.clicked.connect(lambda: get_win('set_ass'))
